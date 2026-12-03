@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+  />
+  <meta name="theme-color" content="#0b0e11" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Terminal Ao Vivo" />
+  <meta
+    name="description"
+    content="Terminal Gráfico Ao Vivo com TradingView multi-tela, sessões de mercado, personalização completa e calculadora MT5 por distância ou preço."
+  />
+  <title>Terminal Gráfico Ao Vivo — MT5 &amp; TradingView</title>
+
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app-shell" class="app-shell">
+    <!-- Barra superior compacta e retrátil -->
+    <header id="top-bar" class="top-bar" aria-label="Controles do Terminal">
+      <div class="brand-group">
+        <span class="live-dot" aria-hidden="true"></span>
+        <span class="brand-title">Terminal Ao Vivo</span>
+        <span id="session-badge" class="session-badge" title="Sessão de mercado ativa">
+          <span class="session-dot" aria-hidden="true"></span>
+          <span id="session-label">--</span>
+        </span>
+      </div>
+
+      <nav id="symbol-strip" class="symbol-strip" aria-label="Troca rápida de ativos">
+        <button
+          type="button"
+          class="sym-btn is-active"
+          data-symbol="OANDA:XAUUSD"
+          data-preset="xau_pips"
+        >
+          XAUUSD
+        </button>
+      </nav>
+
+      <div class="bar-actions">
+        <div class="timer-group" title="Tempo restante para fechamento da vela">
+          <select id="timeframe-select" class="tf-select" aria-label="Timeframe das velas">
+            <option value="1">M1</option>
+            <option value="5">M5</option>
+            <option value="15" selected>M15</option>
+            <option value="30">M30</option>
+            <option value="60">H1</option>
+            <option value="240">H4</option>
+            <option value="D">1D</option>
+          </select>
+          <div id="candle-timer" class="candle-timer" aria-live="off">
+            <span class="timer-dot" aria-hidden="true"></span>
+            <span id="candle-timer-value" class="timer-value">--:--</span>
+          </div>
+          <button
+            type="button"
+            id="sound-toggle-btn"
+            class="sound-btn"
+            aria-pressed="false"
+            title="Alerta sonoro 10s antes do fechamento da vela"
+            aria-label="Ativar alerta sonoro de fechamento da vela"
+          >
+            🔕
+          </button>
+        </div>
+
+        <button
+          type="button"
+          id="layout-toggle-btn"
+          class="action-btn"
+          aria-pressed="false"
+          title="Alternar entre 1 Tela e 2 Telas (HTF + LTF)"
+        >
+          <span aria-hidden="true">◫</span>
+          <span class="layout-label-long">2 Telas</span>
+        </button>
+
+        <button
+          type="button"
+          id="settings-toggle-btn"
+          class="action-btn"
+          aria-expanded="false"
+          aria-controls="settings-drawer"
+          title="Personalizar gráfico, velas, fundo e painéis"
+        >
+          <span aria-hidden="true">⚙</span>
+          <span class="settings-label-long">Personalizar</span>
+        </button>
+
+        <button
+          type="button"
+          id="calc-toggle-btn"
+          class="action-btn action-btn--primary"
+          aria-expanded="false"
+          aria-controls="risk-drawer"
+        >
+          <span class="btn-icon" aria-hidden="true">⊞</span>
+          <span><span class="calc-label-long">Calculadora </span><span id="calc-btn-rr">1:3</span></span>
+        </button>
+
+        <button
+          type="button"
+          id="collapse-bar-btn"
+          class="action-btn action-btn--icon"
+          title="Recolher barra superior"
+          aria-label="Recolher barra superior"
+        >
+          ▲
+        </button>
+      </div>
+    </header>
+
+    <!-- Pílula discreta para restaurar a barra superior quando recolhida -->
+    <button
+      type="button"
+      id="restore-bar-btn"
+      class="restore-bar-btn"
+      hidden
+      title="Mostrar barra superior"
+      aria-label="Mostrar barra superior"
+    >
+      ▼ <span id="restore-timer-value">--:--</span>
+    </button>
+
+    <!-- Área principal do TradingView (1 Tela ou 2 Telas HTF + LTF) -->
+    <main id="chart-stage" class="chart-stage">
+      <section id="secondary-pane" class="chart-pane chart-pane--secondary" hidden>
+        <div class="pane-bar">
+          <span class="pane-tag">Contexto (HTF)</span>
+          <div class="pane-controls">
+            <select
+              id="secondary-tf-select"
+              class="tf-select tf-select--sm"
+              aria-label="Timeframe do gráfico secundário"
+            >
+              <option value="1">M1</option>
+              <option value="5">M5</option>
+              <option value="15">M15</option>
+              <option value="30">M30</option>
+              <option value="60">H1</option>
+              <option value="240" selected>H4</option>
+              <option value="D">1D</option>
+            </select>
+            <span id="secondary-timer-value" class="pane-timer">--:--</span>
+          </div>
+        </div>
+        <div id="tv_chart_secondary" class="tv-chart-container"></div>
+      </section>
+
+      <section class="chart-pane chart-pane--primary">
+        <div id="primary-pane-bar" class="pane-bar" hidden>
+          <span class="pane-tag">Execução (LTF)</span>
+          <span id="primary-pane-tf" class="pane-timer">M15</span>
+        </div>
+        <div id="tv_chart_container" class="tv-chart-container"></div>
+      </section>
+
+      <div id="chart-fallback" class="chart-fallback" hidden>
+        <div class="fallback-card">
+          <h2>Não foi possível carregar o TradingView</h2>
+          <p>
+            Verifique sua conexão com a internet ou desative bloqueadores de script para
+            <code>s3.tradingview.com</code>.
+          </p>
+          <button type="button" id="retry-widget-btn" class="action-btn action-btn--primary">
+            Tentar novamente
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Backdrop (mobile) -->
+    <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+
+    <!-- Gaveta Flutuante da Calculadora MT5 Pro (fechada por padrão) -->
+    <aside
+      id="risk-drawer"
+      class="risk-drawer"
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby="calc-drawer-title"
+      aria-hidden="true"
+      hidden
+    >
+      <div class="drawer-header">
+        <div>
+          <h2 id="calc-drawer-title">Calculadora MT5 Pro</h2>
+          <p id="calc-session-subtitle" class="drawer-subtitle">Gestão rápida de lote e alvo</p>
+        </div>
+        <button
+          type="button"
+          id="close-calc-btn"
+          class="action-btn action-btn--icon"
+          aria-label="Fechar calculadora"
+        >
+          ✕
+        </button>
+      </div>
+
+      <form id="risk-form" class="drawer-body" autocomplete="off">
+        <div class="mode-tabs" role="tablist" aria-label="Modo de cálculo">
+          <button
+            type="button"
+            class="mode-tab is-active"
+            role="tab"
+            aria-selected="true"
+            data-calc-mode="distance"
+          >
+            Por Pips / Pts
+          </button>
+          <button
+            type="button"
+            class="mode-tab"
+            role="tab"
+            aria-selected="false"
+            data-calc-mode="price"
+          >
+            Por Preço (MT5)
+          </button>
+        </div>
+
+        <div class="field">
+          <label for="calc-preset">Ativo / Multiplicador MT5</label>
+          <select id="calc-preset">
+            <option value="xau_pips">XAUUSD — Pip (0.10 = $10 / lote)</option>
+            <option value="xau_usd">XAUUSD — Ponto ($1.00 = $100 / lote)</option>
+            <option value="nas100">NAS100 — Pontos ($1 / ponto por 1.00)</option>
+            <option value="forex_usd">Forex Pares USD ($10 / pip por lote)</option>
+            <option value="forex_jpy">Forex USDJPY / GBPJPY (~$6.60 / pip)</option>
+            <option value="mnq">MNQ Micro ($2 / ponto por contrato)</option>
+            <option value="btcusdt">BTCUSDT ($1 / ponto por 1.00 BTC)</option>
+          </select>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="calc-balance">Saldo ($)</label>
+            <input
+              id="calc-balance"
+              type="number"
+              inputmode="decimal"
+              min="1"
+              step="any"
+              value="1000"
+            />
+          </div>
+
+          <div class="field">
+            <label for="calc-risk-pct">Risco (%)</label>
+            <input
+              id="calc-risk-pct"
+              type="number"
+              inputmode="decimal"
+              min="0.05"
+              max="100"
+              step="0.1"
+              value="1"
+            />
+          </div>
+        </div>
+
+        <div id="price-mode-fields" class="price-mode-fields" hidden>
+          <div class="dir-row">
+            <button
+              type="button"
+              id="dir-buy-btn"
+              class="dir-btn dir-btn--buy is-active"
+              data-direction="buy"
+            >
+              Compra (BUY)
+            </button>
+            <button
+              type="button"
+              id="dir-sell-btn"
+              class="dir-btn dir-btn--sell"
+              data-direction="sell"
+            >
+              Venda (SELL)
+            </button>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="calc-entry">Preço Entrada</label>
+              <input
+                id="calc-entry"
+                type="number"
+                inputmode="decimal"
+                step="any"
+                value="3728.5"
+              />
+            </div>
+
+            <div class="field">
+              <label for="calc-sl-price">Stop Loss (Preço)</label>
+              <input
+                id="calc-sl-price"
+                type="number"
+                inputmode="decimal"
+                step="any"
+                value="3726.5"
+              />
+            </div>
+          </div>
+
+          <p id="price-calc-error" class="calc-error" hidden></p>
+        </div>
+
+        <div class="field-row">
+          <div id="distance-mode-field" class="field">
+            <label for="calc-sl">Stop Loss (<span id="sl-unit-label">pips</span>)</label>
+            <input
+              id="calc-sl"
+              type="number"
+              inputmode="decimal"
+              min="0.1"
+              step="any"
+              value="20"
+            />
+          </div>
+
+          <div class="field">
+            <label for="calc-point-value">Valor/Pt 1.00 ($)</label>
+            <input
+              id="calc-point-value"
+              type="number"
+              inputmode="decimal"
+              min="0.01"
+              step="any"
+              value="10"
+            />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="calc-rr">Risk : Reward (Alvo)</label>
+          <div class="rr-bar">
+            <button type="button" class="rr-chip" data-rr="2">1:2</button>
+            <button type="button" class="rr-chip is-active" data-rr="3">1:3</button>
+            <button type="button" class="rr-chip" data-rr="4">1:4</button>
+            <button type="button" class="rr-chip" data-rr="5">1:5</button>
+            <input
+              id="calc-rr"
+              class="rr-input"
+              type="number"
+              inputmode="decimal"
+              min="0.5"
+              max="20"
+              step="0.5"
+              value="3"
+              aria-label="Risk Reward customizado"
+            />
+          </div>
+        </div>
+
+        <section class="results-card" aria-live="polite">
+          <div class="result-item">
+            <span class="result-label">Valor em Risco</span>
+            <strong id="out-risk-usd" class="result-value text-red">$10.00</strong>
+          </div>
+
+          <div class="result-item result-item--highlight">
+            <div>
+              <span class="result-label">Lote Recomendado</span>
+              <strong id="out-lot" class="result-value result-value--lg">0.05 lotes</strong>
+            </div>
+            <button type="button" id="copy-lot-btn" class="copy-btn">
+              Copiar
+            </button>
+          </div>
+
+          <div class="result-item">
+            <span id="out-rr-label" class="result-label">Alvo Sugerido (1:3)</span>
+            <div class="result-right">
+              <strong id="out-profit-usd" class="result-value text-green">+$30.00</strong>
+              <span id="out-target-dist" class="result-sub">60 pips</span>
+            </div>
+          </div>
+
+          <div id="tp-price-row" class="result-item result-item--tp" hidden>
+            <div>
+              <span class="result-label">Take Profit (Preço MT5)</span>
+              <strong id="out-tp-price" class="result-value text-green">--</strong>
+            </div>
+            <button type="button" id="copy-tp-btn" class="copy-btn">
+              Copiar TP
+            </button>
+          </div>
+        </section>
+
+        <p class="calc-hint">
+          Ajuste <strong>Valor/Pt</strong> se sua corretora MT5 usar especificação de contrato diferente.
+        </p>
+      </form>
+    </aside>
+
+    <!-- Gaveta Flutuante de Personalização Completa do Gráfico -->
+    <aside
+      id="settings-drawer"
+      class="risk-drawer settings-drawer"
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby="settings-drawer-title"
+      aria-hidden="true"
+      hidden
+    >
+      <div class="drawer-header">
+        <div>
+          <h2 id="settings-drawer-title">Personalizar Gráfico</h2>
+          <p class="drawer-subtitle">Cores, velas, fundo, painéis e sincronização</p>
+        </div>
+        <button
+          type="button"
+          id="close-settings-btn"
+          class="action-btn action-btn--icon"
+          aria-label="Fechar configurações do gráfico"
+        >
+          ✕
+        </button>
+      </div>
+
+      <!-- Preview ao vivo do estilo do gráfico -->
+      <div id="candle-preview" class="candle-preview" aria-hidden="true">
+        <div id="preview-grid" class="preview-grid"></div>
+        <div class="preview-candles">
+          <div class="pv-candle pv-candle--down" style="--h: 40px; --w-top: 8px; --w-bot: 10px;">
+            <span class="pv-wick"></span>
+            <span class="pv-body"></span>
+          </div>
+          <div class="pv-candle pv-candle--up" style="--h: 52px; --w-top: 10px; --w-bot: 8px;">
+            <span class="pv-wick"></span>
+            <span class="pv-body"></span>
+          </div>
+          <div class="pv-candle pv-candle--down" style="--h: 28px; --w-top: 7px; --w-bot: 12px;">
+            <span class="pv-wick"></span>
+            <span class="pv-body"></span>
+          </div>
+          <div class="pv-candle pv-candle--up" style="--h: 58px; --w-top: 12px; --w-bot: 7px;">
+            <span class="pv-wick"></span>
+            <span class="pv-body"></span>
+          </div>
+        </div>
+        <span id="preview-scale" class="preview-scale">3728.48</span>
+      </div>
+
+      <!-- Abas -->
+      <div class="drawer-tabs" role="tablist" aria-label="Categorias de personalização">
+        <button
+          type="button"
+          class="tab-btn is-active"
+          role="tab"
+          aria-selected="true"
+          data-tab="candles"
+        >
+          Velas
+        </button>
+        <button
+          type="button"
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
+          data-tab="appearance"
+        >
+          Fundo
+        </button>
+        <button
+          type="button"
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
+          data-tab="panels"
+        >
+          Painéis
+        </button>
+      </div>
+
+      <div class="settings-scroll">
+        <!-- Aba 1: Velas & Presets -->
+        <section class="tab-panel" data-tab-panel="candles">
+          <div class="section-label">Estilos Prontos (1 clique)</div>
+          <div class="preset-grid">
+            <button type="button" class="preset-chip is-active" data-chart-preset="smc_clean">
+              SMC Clean (Print)
+            </button>
+            <button type="button" class="preset-chip" data-chart-preset="dark_pro">
+              Dark Pro
+            </button>
+            <button type="button" class="preset-chip" data-chart-preset="ict_mono">
+              ICT Dark Azul
+            </button>
+            <button type="button" class="preset-chip" data-chart-preset="light_classic">
+              Light Clássico
+            </button>
+          </div>
+
+          <div class="field">
+            <label for="cfg-style">Tipo de Gráfico</label>
+            <select id="cfg-style">
+              <option value="1">Velas (Candles)</option>
+              <option value="8">Heikin Ashi</option>
+              <option value="9">Velas Vazadas</option>
+              <option value="0">Barras OHLC</option>
+              <option value="2">Linha</option>
+              <option value="3">Área</option>
+              <option value="10">Linha de Base</option>
+            </select>
+          </div>
+
+          <div class="color-grid">
+            <label class="color-field" for="cfg-up-color">
+              <span>Corpo Alta</span>
+              <span class="color-control">
+                <input id="cfg-up-color" type="color" value="#ffffff" />
+                <code class="hex-tag" data-hex-for="cfg-up-color">#ffffff</code>
+              </span>
+            </label>
+
+            <label class="color-field" for="cfg-down-color">
+              <span>Corpo Baixa</span>
+              <span class="color-control">
+                <input id="cfg-down-color" type="color" value="#131722" />
+                <code class="hex-tag" data-hex-for="cfg-down-color">#131722</code>
+              </span>
+            </label>
+
+            <label class="color-field" for="cfg-border-up">
+              <span>Borda Alta</span>
+              <span class="color-control">
+                <input id="cfg-border-up" type="color" value="#131722" />
+                <code class="hex-tag" data-hex-for="cfg-border-up">#131722</code>
+              </span>
+            </label>
+
+            <label class="color-field" for="cfg-border-down">
+              <span>Borda Baixa</span>
+              <span class="color-control">
+                <input id="cfg-border-down" type="color" value="#131722" />
+                <code class="hex-tag" data-hex-for="cfg-border-down">#131722</code>
+              </span>
+            </label>
+
+            <label class="color-field" for="cfg-wick-up">
+              <span>Pavio Alta</span>
+              <span class="color-control">
+                <input id="cfg-wick-up" type="color" value="#131722" />
+                <code class="hex-tag" data-hex-for="cfg-wick-up">#131722</code>
+              </span>
+            </label>
+
+            <label class="color-field" for="cfg-wick-down">
+              <span>Pavio Baixa</span>
+              <span class="color-control">
+                <input id="cfg-wick-down" type="color" value="#131722" />
+                <code class="hex-tag" data-hex-for="cfg-wick-down">#131722</code>
+              </span>
+            </label>
+          </div>
+
+          <div class="toggle-list">
+            <label class="toggle-item" for="cfg-draw-border">
+              <span>Exibir bordas dos candles</span>
+              <input id="cfg-draw-border" type="checkbox" checked />
+            </label>
+            <label class="toggle-item" for="cfg-draw-wick">
+              <span>Exibir pavios (sombras)</span>
+              <input id="cfg-draw-wick" type="checkbox" checked />
+            </label>
+          </div>
+        </section>
+
+        <!-- Aba 2: Fundo, Grade & Escalas -->
+        <section class="tab-panel" data-tab-panel="appearance" hidden>
+          <div class="field-row">
+            <div class="field">
+              <label for="cfg-theme">Interface TradingView</label>
+              <select id="cfg-theme">
+                <option value="dark">Escuro (Dark)</option>
+                <option value="light">Claro (Light)</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="cfg-bg-type">Tipo de Fundo</label>
+              <select id="cfg-bg-type">
+                <option value="solid">Sólido</option>
+                <option value="gradient">Gradiente vertical</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="color-grid">
+            <label class="color-field" for="cfg-bg-color">
+              <span>Cor de Fundo</span>
+              <span class="color-control">
+                <input id="cfg-bg-color" type="color" value="#eaedf2" />
+                <code class="hex-tag" data-hex-for="cfg-bg-color">#eaedf2</code>
+              </span>
+            </label>
+
+            <label id="bg-end-field" class="color-field" for="cfg-bg-end" hidden>
+              <span>Fundo Inferior</span>
+              <span class="color-control">
+                <input id="cfg-bg-end" type="color" value="#d8dee9" />
+                <code class="hex-tag" data-hex-for="cfg-bg-end">#d8dee9</code>
+              </span>
+            </label>
+
+            <label class="color-field" for="cfg-scale-text">
+              <span>Texto da Escala</span>
+              <span class="color-control">
+                <input id="cfg-scale-text" type="color" value="#131722" />
+                <code class="hex-tag" data-hex-for="cfg-scale-text">#131722</code>
+              </span>
+            </label>
+
+            <label class="color-field" for="cfg-crosshair-color">
+              <span>Cor do Crosshair</span>
+              <span class="color-control">
+                <input id="cfg-crosshair-color" type="color" value="#5d6577" />
+                <code class="hex-tag" data-hex-for="cfg-crosshair-color">#5d6577</code>
+              </span>
+            </label>
+          </div>
+
+          <div class="toggle-list">
+            <label class="toggle-item" for="cfg-show-grid">
+              <span>Mostrar grade do gráfico</span>
+              <input id="cfg-show-grid" type="checkbox" />
+            </label>
+          </div>
+
+          <div class="field-row">
+            <label class="color-field" for="cfg-grid-color">
+              <span>Cor da Grade</span>
+              <span class="color-control">
+                <input id="cfg-grid-color" type="color" value="#c5ccd8" />
+                <code class="hex-tag" data-hex-for="cfg-grid-color">#c5ccd8</code>
+              </span>
+            </label>
+
+            <div class="field">
+              <label for="cfg-grid-opacity">
+                Opacidade Grade (<span id="cfg-grid-opacity-val">25%</span>)
+              </label>
+              <input
+                id="cfg-grid-opacity"
+                class="range-input"
+                type="range"
+                min="0"
+                max="60"
+                step="5"
+                value="25"
+              />
+            </div>
+          </div>
+
+          <div class="toggle-list">
+            <label class="toggle-item" for="cfg-show-countdown">
+              <span>Tempo de expiração na escala</span>
+              <input id="cfg-show-countdown" type="checkbox" checked />
+            </label>
+            <label class="toggle-item" for="cfg-show-priceline">
+              <span>Linha de preço atual</span>
+              <input id="cfg-show-priceline" type="checkbox" checked />
+            </label>
+            <label class="toggle-item" for="cfg-hide-volume">
+              <span>Ocultar volume no gráfico</span>
+              <input id="cfg-hide-volume" type="checkbox" checked />
+            </label>
+            <label class="toggle-item" for="cfg-dateranges">
+              <span>Barra inferior de datas (1D 5D 1M...)</span>
+              <input id="cfg-dateranges" type="checkbox" checked />
+            </label>
+          </div>
+        </section>
+
+        <!-- Aba 3: Painéis, Indicadores & Sincronização -->
+        <section class="tab-panel" data-tab-panel="panels" hidden>
+          <div class="section-label">Painéis &amp; Barras do TradingView</div>
+          <div class="toggle-list">
+            <label class="toggle-item" for="cfg-show-watchlist">
+              <span>Lista de Ativos (Watchlist)</span>
+              <input id="cfg-show-watchlist" type="checkbox" checked />
+            </label>
+            <label class="toggle-item" for="cfg-details">
+              <span>Detalhes &amp; Desempenho (lateral)</span>
+              <input id="cfg-details" type="checkbox" checked />
+            </label>
+            <label class="toggle-item" for="cfg-calendar">
+              <span>Calendário Econômico</span>
+              <input id="cfg-calendar" type="checkbox" checked />
+            </label>
+            <label class="toggle-item" for="cfg-hotlist">
+              <span>Hotlist (Altas / Baixas)</span>
+              <input id="cfg-hotlist" type="checkbox" />
+            </label>
+            <label class="toggle-item" for="cfg-top-toolbar">
+              <span>Barra superior do TradingView</span>
+              <input id="cfg-top-toolbar" type="checkbox" checked />
+            </label>
+            <label class="toggle-item" for="cfg-side-toolbar">
+              <span>Barra lateral de desenho</span>
+              <input id="cfg-side-toolbar" type="checkbox" checked />
+            </label>
+            <label class="toggle-item" for="cfg-show-legend">
+              <span>Legenda OHLC do ativo</span>
+              <input id="cfg-show-legend" type="checkbox" checked />
+            </label>
+          </div>
+
+          <div class="section-label">Indicadores Padrão</div>
+          <div class="study-grid">
+            <label class="study-chip">
+              <input type="checkbox" class="study-checkbox" value="MAExp@tv-basicstudies" />
+              <span>EMA</span>
+            </label>
+            <label class="study-chip">
+              <input type="checkbox" class="study-checkbox" value="MASimple@tv-basicstudies" />
+              <span>SMA</span>
+            </label>
+            <label class="study-chip">
+              <input type="checkbox" class="study-checkbox" value="VWAP@tv-basicstudies" />
+              <span>VWAP</span>
+            </label>
+            <label class="study-chip">
+              <input type="checkbox" class="study-checkbox" value="RSI@tv-basicstudies" />
+              <span>RSI</span>
+            </label>
+            <label class="study-chip">
+              <input type="checkbox" class="study-checkbox" value="MACD@tv-basicstudies" />
+              <span>MACD</span>
+            </label>
+            <label class="study-chip">
+              <input type="checkbox" class="study-checkbox" value="BB@tv-basicstudies" />
+              <span>Bollinger</span>
+            </label>
+            <label class="study-chip">
+              <input type="checkbox" class="study-checkbox" value="ATR@tv-basicstudies" />
+              <span>ATR</span>
+            </label>
+          </div>
+
+          <div class="field">
+            <label for="cfg-watchlist">Watchlist (sincroniza a barra superior e lateral)</label>
+            <textarea id="cfg-watchlist" rows="3" spellcheck="false"></textarea>
+          </div>
+
+          <div class="section-label">Sincronizar PC ↔ iPhone</div>
+          <div class="sync-actions">
+            <button type="button" id="copy-sync-link-btn" class="action-btn action-btn--primary">
+              Copiar Link do Perfil
+            </button>
+            <div class="sync-row">
+              <button type="button" id="export-json-btn" class="action-btn">Exportar JSON</button>
+              <button type="button" id="import-json-btn" class="action-btn">Importar JSON</button>
+              <input id="import-json-file" type="file" accept="application/json,.json" hidden />
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="drawer-footer">
+        <button type="button" id="reset-settings-btn" class="action-btn">
+          Restaurar Padrão
+        </button>
+        <button type="button" id="apply-settings-btn" class="action-btn action-btn--primary">
+          Aplicar no Gráfico
+        </button>
+      </div>
+    </aside>
+
+    <div id="app-toast" class="app-toast" role="status" aria-live="polite" hidden></div>
+  </div>
+
+  <script src="https://s3.tradingview.com/tv.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
